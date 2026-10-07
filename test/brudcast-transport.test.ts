@@ -97,7 +97,7 @@ describe("brudcastTransport", () => {
       "User-Agent": `nodemailer-brudcast-transport/${packageVersion}`
     });
     expect(info).toEqual({
-      messageId: "<job-123@brudcast-mailing-service>",
+      messageId: "<job-123@example.com>",
       jobId: "job-123",
       envelope: { from: "sales@example.com", to: ["mary@example.org"] },
       accepted: ["mary@example.org"],
@@ -105,6 +105,17 @@ describe("brudcastTransport", () => {
       pending: [],
       response: "202 Email queued for delivery"
     });
+  });
+
+  it("ends the message id in the domain of the first From address, lowercased", async () => {
+    const info = await createTransport().sendMail({
+      from: ["Ann <ann@Mail.Example.COM>", "bob@mail.example.com"],
+      to: "b@example.com",
+      subject: "s",
+      text: "t"
+    });
+
+    expect(info.messageId).toBe("<job-123@mail.example.com>");
   });
 
   it("honours a custom url", async () => {

@@ -455,8 +455,8 @@ same name, in any case, keeping its spelling and place:
 
 ```ts
 {
-  // Message-ID of the delivered email
-  messageId: "<5f0c...@brudcast-mailing-service>",
+  // Message-ID of the delivered email, at the domain of the first From address
+  messageId: "<5f0c...@acme.com>",
   envelope: { from: "hello@acme.com", to: ["customer@example.com"] },
   accepted: ["customer@example.com"],
   rejected: [],
@@ -671,7 +671,7 @@ Besides the default export, the package exports:
 | `DEFAULT_URL`       | `https://mailing-service.brudcast.com`                 |
 | `SEND_PATH`         | `/api/v1/send`, appended to `url`                      |
 | `DEFAULT_TIMEOUT`   | `30000`, the request timeout in milliseconds           |
-| `MESSAGE_ID_DOMAIN` | `brudcast-mailing-service`, the domain of `messageId`  |
+| `MESSAGE_ID_DOMAIN` | Deprecated, `messageId` ends in the From domain        |
 | `DEFAULT_SMTP_HOST` | `smtp.brudcast.com`                                    |
 | `DEFAULT_SMTP_PORT` | `587`                                                  |
 | `SMTP_PORTS`        | `{ starttls: [587, 2525, 25], implicitTls: [465] }`    |

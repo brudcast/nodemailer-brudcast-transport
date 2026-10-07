@@ -3,6 +3,7 @@ import { BrudcastError } from "./errors";
 import { buildPayload } from "./payload";
 import { brudcastSmtp } from "./smtp";
 import type {
+  BrudcastAddress,
   BrudcastResponse,
   BrudcastSentMessageInfo,
   BrudcastSmtpOptions,
@@ -15,6 +16,12 @@ import type {
 export const DEFAULT_URL = "https://mailing-service.brudcast.com";
 export const SEND_PATH = "/api/v1/send";
 export const DEFAULT_TIMEOUT = 30_000;
+/**
+ * The domain `messageId` used before it took the sending domain
+ *
+ * @deprecated `messageId` now ends in the domain of the first From address, as the Message-ID
+ * header on the delivered message does, so nothing reads this any more
+ */
 export const MESSAGE_ID_DOMAIN = "brudcast-mailing-service";
 
 type Callback<T> = (error: Error | null, result: T) => void;
@@ -365,6 +372,22 @@ const toError = (response: Response, body: SendResult): BrudcastError =>
 const isValidationResponse = (response: Response, body: SendResult): boolean =>
   response.status === 422 && body.status === false && Array.isArray(body.errors);
 
+/**
+ * Build the Message-ID the service gives the delivered message: the job ID at the domain of the
+ * first From address, lowercased, as the service reads it
+ *
+ * @param jobId - The job ID the service returned
+ * @param from - The From address or addresses sent in the request
+ * @returns The Message-ID in angle brackets, or an empty string without a job ID or a domain
+ */
+const toMessageId = (jobId: string, from: BrudcastAddress | BrudcastAddress[]): string => {
+  const address = [from].flat()[0]?.address ?? "";
+  const domain = address.includes("@")
+    ? address.slice(address.lastIndexOf("@") + 1).toLowerCase()
+    : "";
+  return jobId && domain ? `<${jobId}@${domain}>` : "";
+};
+
 const withCallback = <T>(promise: Promise<T>, callback?: Callback<T>): Promise<T> | undefined => {
   if (!callback) {
     return promise;
@@ -403,7 +426,8 @@ const createApiTransport = (options: BrudcastTransportOptions): BrudcastTranspor
     if (authors && authors.length > 1) {
       data.from = authors;
     }
-    const { response, body } = await post(resolved, await buildPayload(data));
+    const payload = await buildPayload(data);
+    const { response, body } = await post(resolved, payload);
     if (!response.ok || body.status === false) {
       throw toError(response, body);
     }
@@ -411,7 +435,7 @@ const createApiTransport = (options: BrudcastTransportOptions): BrudcastTranspor
     const envelope = data.envelope ?? { from: false, to: [] };
     return {
       envelope,
-      messageId: jobId ? `<${jobId}@${MESSAGE_ID_DOMAIN}>` : "",
+      messageId: toMessageId(jobId, payload.from),
       jobId,
       accepted: [...envelope.to],
       rejected: [],
