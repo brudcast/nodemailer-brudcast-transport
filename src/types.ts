@@ -75,6 +75,8 @@ export interface BrudcastValidationIssue {
 export interface BrudcastResponse<T = unknown> {
   status: boolean;
   message?: string;
+  /** The service's error code, such as `E_SENDING_LIMIT_REACHED`, on a refused send. */
+  code?: string;
   data?: T;
   errors?: BrudcastValidationIssue[];
 }
