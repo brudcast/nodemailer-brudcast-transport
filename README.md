@@ -519,7 +519,7 @@ try {
 | ------ | -------------------------------------------------- |
 | `400`  | The `from` domain is not registered or not allowed |
 | `401`  | The sending key is missing, unknown or revoked     |
-| `403`  | Sending is blocked for the domain or organization  |
+| `403`  | Blocked, or a daily or monthly limit is reached    |
 | `422`  | The message failed validation; see `error.errors`  |
 | `429`  | Rate limited; back off before retrying             |
 | `5xx`  | Service error; see below before retrying           |
@@ -530,6 +530,13 @@ try {
 `statusCode` 0, the message
 `Could not reach the Brudcast mailing service: <reason>`, and the original
 `fetch` error (a `TimeoutError` when `timeout` elapses) as `error.cause`.
+
+A `403` whose `error.response.code` is `E_SENDING_LIMIT_REACHED` means the
+organization has sent its daily or monthly volume. It clears only when that
+window resets, so do not retry it in a loop; `error.retryAfter` gives the
+seconds until the reset when the service sends it. A send that only arrives
+faster than the organization's rate is never refused: the service holds it and
+sends it once there is room.
 
 On a `429`, back off before retrying; when the response carries `Retry-After`,
 it is exposed as `error.retryAfter`, in seconds. Both forms of the header are
