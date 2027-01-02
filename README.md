@@ -521,7 +521,7 @@ try {
 | `401`  | The sending key is missing, unknown or revoked     |
 | `403`  | Blocked, or a daily or monthly limit is reached    |
 | `422`  | The message failed validation; see `error.errors`  |
-| `429`  | Rate limited; back off before retrying             |
+| `429`  | Too fast, or the sending backlog is full; back off |
 | `5xx`  | Service error; see below before retrying           |
 | `0`    | The service could not be reached, or timed out     |
 
@@ -534,14 +534,25 @@ try {
 A `403` whose `error.response.code` is `E_SENDING_LIMIT_REACHED` means the
 organization has sent its daily or monthly volume. It clears only when that
 window resets, so do not retry it in a loop; `error.retryAfter` gives the
-seconds until the reset when the service sends it. A send that only arrives
-faster than the organization's rate is never refused: the service holds it and
-sends it once there is room.
+seconds until the reset when the service sends it. A single send larger than the
+daily limit is refused with a `403` too.
+
+A `429` comes in three forms, told apart by `error.response.code`.
+`E_TOO_MANY_REQUESTS` means the organization sent more than 10 times its rate in
+requests in a second. `E_BACKLOG_FULL` means too many of the organization's
+sends are already waiting to go out; it is safe to retry with backoff.
+`E_SEND_IP_RATE_LIMITED` means one IP address passed the per-address safety net
+of 360,000 sends a minute. Below those limits, a send that arrives faster than
+the organization's rate is accepted and held until there is room, so accepted
+sends can still be paced. The service reports the organization's remaining rate
+and quota in `X-RateLimit-*` and `X-Quota-*` headers on each accepted send; the
+transport does not expose them.
 
 On a `429`, back off before retrying; when the response carries `Retry-After`,
-it is exposed as `error.retryAfter`, in seconds. Both forms of the header are
-read, as the Laravel transport reads them: a number of seconds up to
-`Number.MAX_SAFE_INTEGER`, and an HTTP-date such as
+it is exposed as `error.retryAfter`, in seconds. An `E_BACKLOG_FULL` response
+does not always carry it, so keep a backoff of your own to fall back on. Both
+forms of the header are read, as the Laravel transport reads them: a number of
+seconds up to `Number.MAX_SAFE_INTEGER`, and an HTTP-date such as
 `Wed, 21 Oct 2026 07:28:00 GMT` (or the obsolete RFC 850 and asctime forms),
 counted from now and never below 0. A header that is absent or neither of those,
 including a date that does not exist or names the wrong weekday, leaves
@@ -574,7 +585,8 @@ the server's `responseCode`:
 | ----- | ---------------------------------------------------------------- |
 | `535` | `Authentication failed`: wrong username or password, or inactive |
 | `550` | `from` is off the user's domain, unregistered, or sending is off |
-| `451` | Rate limited; retry with backoff                                 |
+| `550` | The monthly limit is reached; do not retry until it resets       |
+| `451` | Rate limited, or the daily limit is reached; retry with backoff  |
 | `451` | `Failed to queue message`: a temporary failure; retry later      |
 
 ### Attachments
